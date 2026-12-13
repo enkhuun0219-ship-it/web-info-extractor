@@ -1,4 +1,3 @@
-
 """Web information extraction package."""
 
 import argparse

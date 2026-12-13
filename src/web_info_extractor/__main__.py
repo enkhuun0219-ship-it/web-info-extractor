@@ -1,4 +1,3 @@
-
 """Run the web information extractor as a module."""
 
 from web_info_extractor import main

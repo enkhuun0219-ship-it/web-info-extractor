@@ -1,4 +1,3 @@
-
 import runpy
 import sys
 import unittest
@@ -13,7 +12,6 @@ from web_info_extractor.extractor import WebExtractor, parse_html
 
 
 class ExtractorTests(unittest.TestCase):
-
     def test_parse_html_resolves_and_deduplicates_links(self) -> None:
         html = """
         <html>
@@ -87,17 +85,13 @@ class ExtractorTests(unittest.TestCase):
         )
 
     @patch("web_info_extractor.extractor.requests.get")
-    def test_extract_uses_timeout_and_redirect_url(
-        self, mock_get: Mock
-    ) -> None:
+    def test_extract_uses_timeout_and_redirect_url(self, mock_get: Mock) -> None:
         response = Mock()
         response.url = "https://example.com/final/"
         response.text = '<title>Final</title><a href="../next">Next</a>'
         mock_get.return_value = response
 
-        result = WebExtractor(timeout=3.5).extract(
-            "https://example.com/start"
-        )
+        result = WebExtractor(timeout=3.5).extract("https://example.com/start")
 
         mock_get.assert_called_once_with(
             "https://example.com/start",
@@ -111,9 +105,7 @@ class ExtractorTests(unittest.TestCase):
         )
 
     @patch("web_info_extractor.extractor.requests.get")
-    def test_extract_handles_request_errors(
-        self, mock_get: Mock
-    ) -> None:
+    def test_extract_handles_request_errors(self, mock_get: Mock) -> None:
         mock_get.side_effect = requests.Timeout("timed out")
 
         result = WebExtractor().extract("https://example.com")
@@ -124,16 +116,12 @@ class ExtractorTests(unittest.TestCase):
         )
 
     @patch("web_info_extractor.extractor.requests.get")
-    def test_extract_handles_http_errors(
-        self, mock_get: Mock
-    ) -> None:
+    def test_extract_handles_http_errors(self, mock_get: Mock) -> None:
         response = Mock()
         response.raise_for_status.side_effect = requests.HTTPError("404")
         mock_get.return_value = response
 
-        result = WebExtractor().extract(
-            "https://example.com/missing"
-        )
+        result = WebExtractor().extract("https://example.com/missing")
 
         self.assertEqual(
             result,
@@ -150,21 +138,23 @@ class ExtractorTests(unittest.TestCase):
             "unique_count": 1,
         }
 
-        with patch.object(
-            sys,
-            "argv",
-            ["web-info-extractor", "https://example.com"],
-        ), patch(
-            "web_info_extractor.WebExtractor",
-            return_value=mock_extractor,
-        ), redirect_stdout(output):
+        with (
+            patch.object(
+                sys,
+                "argv",
+                ["web-info-extractor", "https://example.com"],
+            ),
+            patch(
+                "web_info_extractor.WebExtractor",
+                return_value=mock_extractor,
+            ),
+            redirect_stdout(output),
+        ):
             main()
 
         self.assertEqual(
             output.getvalue(),
-            "Title: Example Domain\n"
-            "Links: 1\n"
-            "- https://example.com/about\n",
+            "Title: Example Domain\nLinks: 1\n- https://example.com/about\n",
         )
 
     def test_package_main_entry_point(self) -> None:
@@ -177,14 +167,18 @@ class ExtractorTests(unittest.TestCase):
             "unique_count": 0,
         }
 
-        with patch.object(
-            sys,
-            "argv",
-            ["web-info-extractor", "https://example.com"],
-        ), patch(
-            "web_info_extractor.WebExtractor",
-            return_value=mock_extractor,
-        ), redirect_stdout(output):
+        with (
+            patch.object(
+                sys,
+                "argv",
+                ["web-info-extractor", "https://example.com"],
+            ),
+            patch(
+                "web_info_extractor.WebExtractor",
+                return_value=mock_extractor,
+            ),
+            redirect_stdout(output),
+        ):
             runpy.run_module(
                 "web_info_extractor",
                 run_name="__main__",
