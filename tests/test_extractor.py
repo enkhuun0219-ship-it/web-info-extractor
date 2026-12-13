@@ -1,4 +1,6 @@
 
+import runpy
+import sys
 import unittest
 from contextlib import redirect_stdout
 from io import StringIO
@@ -18,7 +20,7 @@ class ExtractorTests(unittest.TestCase):
           <head><title> Example Page </title></head>
           <body>
             <a href="/about">About</a>
-            <a href="https://example.com/about">About duplicate</a>
+            <a href="https://example.com/about">Duplicate</a>
             <a href="https://example.com/contact">Contact</a>
             <a href="mailto:test@example.com">Email</a>
           </body>
@@ -47,16 +49,50 @@ class ExtractorTests(unittest.TestCase):
 
         self.assertEqual(result["title"], "")
 
+    def test_parse_html_skips_invalid_and_empty_hrefs(self) -> None:
+        mock_soup = Mock()
+        mock_soup.find.return_value = None
+
+        anchor_without_href = Mock()
+        anchor_without_href.get.return_value = None
+
+        anchor_with_empty_href = Mock()
+        anchor_with_empty_href.get.return_value = "   "
+
+        valid_anchor = Mock()
+        valid_anchor.get.return_value = "/valid"
+
+        mock_soup.find_all.return_value = [
+            anchor_without_href,
+            anchor_with_empty_href,
+            valid_anchor,
+        ]
+
+        with patch(
+            "web_info_extractor.extractor.BeautifulSoup",
+            return_value=mock_soup,
+        ):
+            result = parse_html(
+                "<html></html>",
+                "https://example.com",
+            )
+
+        self.assertEqual(
+            result,
+            {
+                "title": "",
+                "links": ["https://example.com/valid"],
+                "unique_count": 1,
+            },
+        )
+
     @patch("web_info_extractor.extractor.requests.get")
     def test_extract_uses_timeout_and_redirect_url(
         self, mock_get: Mock
     ) -> None:
         response = Mock()
         response.url = "https://example.com/final/"
-        response.text = (
-            '<title>Final</title>'
-            '<a href="../next">Next</a>'
-        )
+        response.text = '<title>Final</title><a href="../next">Next</a>'
         mock_get.return_value = response
 
         result = WebExtractor(timeout=3.5).extract(
@@ -67,6 +103,7 @@ class ExtractorTests(unittest.TestCase):
             "https://example.com/start",
             timeout=3.5,
         )
+
         self.assertEqual(result["title"], "Final")
         self.assertEqual(
             result["links"],
@@ -103,32 +140,67 @@ class ExtractorTests(unittest.TestCase):
             {"title": "", "links": [], "unique_count": 0},
         )
 
-    def test_parse_html_skips_anchor_without_href(self) -> None:
-        html = '<a>Missing href</a>'
-
-        result = parse_html(html, "https://example.com")
-
-        self.assertEqual(result["links"], [])
-        self.assertEqual(result["unique_count"], 0)
-
-    def test_parse_html_skips_empty_href(self) -> None:
-        html = '<a href="">Empty link</a>'
-
-        result = parse_html(html, "https://example.com")
-
-        self.assertEqual(result["links"], [])
-        self.assertEqual(result["unique_count"], 0)
-
     def test_main(self) -> None:
         output = StringIO()
 
-        with redirect_stdout(output):
+        mock_extractor = Mock()
+        mock_extractor.extract.return_value = {
+            "title": "Example Domain",
+            "links": ["https://example.com/about"],
+            "unique_count": 1,
+        }
+
+        with patch.object(
+            sys,
+            "argv",
+            ["web-info-extractor", "https://example.com"],
+        ), patch(
+            "web_info_extractor.WebExtractor",
+            return_value=mock_extractor,
+        ), redirect_stdout(output):
             main()
 
         self.assertEqual(
             output.getvalue(),
-            "Hello from web-info-extractor!\n",
+            "Title: Example Domain\n"
+            "Links: 1\n"
+            "- https://example.com/about\n",
         )
+
+    def test_package_main_entry_point(self) -> None:
+        output = StringIO()
+
+        mock_extractor = Mock()
+        mock_extractor.extract.return_value = {
+            "title": "Example Domain",
+            "links": [],
+            "unique_count": 0,
+        }
+
+        with patch.object(
+            sys,
+            "argv",
+            ["web-info-extractor", "https://example.com"],
+        ), patch(
+            "web_info_extractor.WebExtractor",
+            return_value=mock_extractor,
+        ), redirect_stdout(output):
+            runpy.run_module(
+                "web_info_extractor",
+                run_name="__main__",
+            )
+
+        self.assertIn("Title: Example Domain", output.getvalue())
+        self.assertIn("Links: 0", output.getvalue())
+
+    def test_package_main_module_import_does_not_run_main(self) -> None:
+        with patch("web_info_extractor.main") as mock_main:
+            runpy.run_module(
+                "web_info_extractor.__main__",
+                run_name="web_info_extractor.__main__",
+            )
+
+        mock_main.assert_not_called()
 
 
 if __name__ == "__main__":
